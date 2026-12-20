@@ -1,65 +1,53 @@
-// @name triple-tap-delete
-// @description Triple-tap your own message to delete it
-// @version 1.2.0
-// @permissions hooks discord
+// @name quick-delete-own-messages
+// @description Adds a one-tap Delete action to the long-press menu on your own messages
+// @version 2.0.0
+// @permissions discord-write
 
-const TAP_WINDOW_MS = 700;
-const tapCounts = new Map();
+const removeAction = phoenix.ui.addMessageAction({
+  label: "Delete message",
+  icon: "message.actions.delete",
+  danger: true,
+  priority: 1000,
 
-if (
-  typeof phoenix.ui?.patchProps !== "function" ||
-  typeof phoenix.ui?.onEvent !== "function"
-) {
-  phoenix.ui?.toast?.("Triple-tap delete needs the hooks permission. Uninstall it, then reinstall this URL and approve hooks.");
-} else {
-  // Add the release event to message rows so the handler can count taps.
-  phoenix.ui.patchProps(
-    { prefix: "message.content:" },
-    { addOn: ["rowPressRelease"] },
-    { target: "list" }
-  );
+  visible(ctx) {
+    const authorId = ctx.message?.author?.id;
+    return Boolean(
+      ctx.messageId &&
+      ctx.channelId &&
+      ctx.currentUserId &&
+      authorId === ctx.currentUserId
+    );
+  },
 
-  phoenix.ui.onEvent("rowPressRelease", async (ev) => {
-    const message = ev.message;
-    const messageId = ev.messageId ?? message?.id;
-    const channelId = ev.channelId;
-    const currentUserId = ev.currentUserId;
-    const authorId = message?.author?.id;
+  async onPress(ctx) {
+    const authorId = ctx.message?.author?.id;
 
-    // Never delete messages written by anyone else.
-    if (!messageId || !channelId || !currentUserId || authorId !== currentUserId) {
+    // Re-check ownership at the moment of deletion.
+    if (
+      !ctx.messageId ||
+      !ctx.channelId ||
+      !ctx.currentUserId ||
+      authorId !== ctx.currentUserId
+    ) {
+      phoenix.ui.toast("Delete unavailable for this message");
       return;
     }
-
-    const key = String(messageId);
-    const now = Date.now();
-    const previous = tapCounts.get(key);
-
-    if (!previous || now - previous.lastTap > TAP_WINDOW_MS) {
-      tapCounts.set(key, { count: 1, lastTap: now });
-      return;
-    }
-
-    previous.count += 1;
-    previous.lastTap = now;
-
-    if (previous.count < 3) return;
-
-    tapCounts.delete(key);
 
     try {
       const response = await phoenix.discord.delete(
-        `/channels/${channelId}/messages/${messageId}`
+        `/channels/${ctx.channelId}/messages/${ctx.messageId}`
       );
 
       if (response?.ok) {
-        phoenix.ui.toast("Your message was deleted");
+        phoenix.ui.toast("Message deleted");
       } else {
         phoenix.ui.toast(`Couldn't delete message (HTTP ${response?.status ?? "unknown"})`);
       }
     } catch (error) {
+      phoenix.log?.error?.("[quick-delete-own-messages]", error);
       phoenix.ui.toast("Couldn't delete message");
-      phoenix.log?.error?.("[triple-tap-delete]", error);
     }
-  });
-}
+  }
+});
+
+phoenix.log?.info?.("[quick-delete-own-messages] loaded");
