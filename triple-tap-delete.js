@@ -1,7 +1,7 @@
 // @name triple-tap-delete
 // @description Triple-tap your own message to delete it
 // @version 1.1.0
-// @permissions hooks, discord
+// @permissions hooks discord
 
 const TAP_WINDOW_MS = 700;
 const tapCounts = new Map();
